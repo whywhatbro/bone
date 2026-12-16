@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ Thống Mô Phỏng Giải Phẫu 3D - Medical HUD</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background-color: #050a14;
+            color: #e0f2fe;
+            overflow: hidden;
+            user-select: none;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            display: block;
+        }
+        /* Giao diện HUD Bác sĩ */
+        .hud-panel {
+            position: absolute;
+            background: rgba(10, 22, 40, 0.85);
+            border: 1px solid #0284c7;
+            box-shadow: 0 0 15px rgba(2, 132, 199, 0.3);
+            backdrop-filter: blur(8px);
+            border-radius: 8px;
+            padding: 16px;
+        }
+        #header-panel {
+            top: 20px;
+            left: 20px;
+            border-left: 4px solid #38bdf8;
+        }
+        #header-panel h1 {
+            font-size: 18px;
+            letter-spacing: 1px;
+            color: #38bdf8;
+            text-transform: uppercase;
+        }
+        #header-panel p {
+            font-size: 12px;
+            color: #94a3b8;
+            margin-top: 4px;
+        }
+        /* Bảng điều khiển các lớp (Layers) */
+        #controls-panel {
+            top: 100px;
+            left: 20px;
+            width: 260px;
+        }
+        .panel-title {
+            font-size: 13px;
+            text-transform: uppercase;
+            color: #7dd3fc;
+            margin-bottom: 12px;
+            border-bottom: 1px solid rgba(56, 189, 248, 0.3);
+            padding-bottom: 6px;
+            font-weight: bold;
+        }
+        .layer-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            padding: 8px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .layer-item:hover {
+            background: rgba(56, 189, 248, 0.15);
+        }
+        .layer-label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+        }
+        .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+        input[type="checkbox"] {
+            accent-color: #38bdf8;
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
+        /* Bảng thông tin chi tiết khi click vào bộ phận */
+        #info-panel {
+            top: 20px;
+            right: 20px;
+            width: 300px;
+            display: none;
+            border-right: 4px solid #10b981;
+        }
+        #info-title {
+            color: #34d399;
+            font-size: 16px;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+        #info-desc {
+            font-size: 13px;
+            line-height: 1.5;
+            color: #cbd5e1;
+        }
+        #info-stats {
+            margin-top: 12px;
+            padding-top: 8px;
+            border-top: 1px dashed rgba(255,255,255,0.2);
+            font-size: 12px;
+            color: #38bdf8;
+        }
+        /* Hướng dẫn điều khiển dưới đáy */
+        #footer-hint {
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 12px;
+            color: #94a3b8;
+            padding: 8px 16px;
+        }
+        .btn-reset {
+            width: 100%;
+            padding: 8px;
+            margin-top: 8px;
+            background: #0284c7;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+        .btn-reset:hover {
+            background: #0369a1;
+        }
+    </style>
+    <!-- Nhúng thư viện Three.js và OrbitControls từ CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <!-- Header -->
+    <div id="header-panel" class="hud-panel">
+        <h1>BIO-SCANNER 3D</h1>
+        <p>Hệ thống mô phỏng giải phẫu trực quan</p>
+    </div>
+
+    <!-- Bảng bật/tắt các hệ cơ quan -->
+    <div id="controls-panel" class="hud-panel">
+        <div class="panel-title">Cấu trúc giải phẫu</div>
+        
+        <label class="layer-item">
+            <span class="layer-label"><span class="dot" style="background: #38bdf8;"></span>Lớp Da & Cơ (Hologram)</span>
+            <input type="checkbox" id="toggle-skin" checked>
+        </label>
+
+        <label class="layer-item">
+            <span class="layer-label"><span class="dot" style="background: #f8fafc;"></span>Hệ Xương (Skeleton)</span>
+            <input type="checkbox" id="toggle-skeleton" checked>
+        </label>
+
+        <label class="layer-item">
+            <span class="layer-label"><span class="dot" style="background: #ef4444;"></span>Hệ Tuần Hoàn (Mạch máu)</span>
+            <input type="checkbox" id="toggle-vascular" checked>
+        </label>
+
+        <label class="layer-item">
+            <span class="layer-label"><span class="dot" style="background: #f59e0b;"></span>Nội Tạng (Organs)</span>
+            <input type="checkbox" id="toggle-organs" checked>
+        </label>
+
+        <button class="btn-reset" onclick="resetCamera()">Đặt lại góc nhìn</button>
+    </div>
+
+    <!-- Bảng hiển thị thông tin y khoa -->
+    <div id="info-panel" class="hud-panel">
+        <div id="info-title">Tên bộ phận</div>
+        <div id="info-desc">Mô tả chi tiết chức năng sinh học...</div>
+        <div id="info-stats">Trạng thái: Bình thường | Nhịp sinh học: Ổn định</div>
+    </div>
+
+    <!-- Hướng dẫn -->
+    <div id="footer-hint" class="hud-panel">
+        🖱️ <b>Chuột trái:</b> Xoay 360° | <b>Cuộn chuột:</b> Phóng to/Thu nhỏ | <b>Chuột phải:</b> Di chuyển | <b>Click vào nội tạng:</b> Xem thông tin
+    </div>
+
+    <script>
+        // 1. KHỞI TẠO CẢNH 3D, CAMERA VÀ RENDERER
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x050a14, 0.035);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 2, 11);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        // Điều khiển xoay camera
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.target.set(0, 1.5, 0);
+
+        // 2. ÁNH SÁNG & LƯỚI KHÔNG GIAN Y KHOA
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+        scene.add(ambientLight);
+
+        const pointLight1 = new THREE.PointLight(0x38bdf8, 1.5, 50);
+        pointLight1.position.set(5, 8, 5);
+        scene.add(pointLight1);
+
+        const pointLight2 = new THREE.PointLight(0xef4444, 1, 50);
+        pointLight2.position.set(-5, 2, -5);
+        scene.add(pointLight2);
+
+        const gridHelper = new THREE.GridHelper(16, 32, 0x0284c7, 0x0f172a);
+        gridHelper.position.y = -3.5;
+        scene.add(gridHelper);
+
+        // 3. TẠO CÁC NHÓM GIẢI PHẪU (GROUPS)
+        const skinGroup = new THREE.Group();
+        const skeletonGroup = new THREE.Group();
+        const vascularGroup = new THREE.Group();
+        const organsGroup = new THREE.Group();
+        const clickableObjects = []; // Danh sách các vật thể có thể click
+
+        scene.add(skinGroup, skeletonGroup, vascularGroup, organsGroup);
+
+        // --- VẬT LIỆU (MATERIALS) ---
+        const skinMat = new THREE.MeshPhongMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.18,
+            wireframe: false,
+            side: THREE.DoubleSide,
+            depthWrite: false
+        });
+        const wireframeMat = new THREE.MeshBasicMaterial({
+            color: 0x0284c7,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.12
+        });
+        const boneMat = new THREE.MeshStandardMaterial({
+            color: 0xf1f5f9,
+            roughness: 0.4,
+            metalness: 0.1
+        });
+        const arteryMat = new THREE.MeshPhongMaterial({
+            color: 0xef4444,
+            emissive: 0x7f1d1d,
+            shininess: 80
+        });
+        const veinMat = new THREE.MeshPhongMaterial({
+            color: 0x3b82f6,
+            emissive: 0x1e3a8a,
+            shininess: 80
+        });
+
+        // Hàm hỗ trợ tạo chi tiết và gán dữ liệu y khoa
+        function createPart(geometry, material, pos, rot, group, medicalData) {
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.position.set(...pos);
+            if (rot) mesh.rotation.set(...rot);
+            group.add(mesh);
+            if (medicalData) {
+                mesh.userData = medicalData;
+                clickableObjects.push(mesh);
+            }
+            return mesh;
+        }
+
+        // --- A. XÂY DỰNG LỚP DA BÊN NGOÀI (HOLOGRAM) ---
+        // Đầu
+        createPart(new THREE.SphereGeometry(0.65, 24, 24), skinMat, [0, 4.3, 0], null, skinGroup);
+        createPart(new THREE.SphereGeometry(0.66, 16, 16), wireframeMat, [0, 4.3, 0], null, skinGroup);
+        // Thân mình
+        createPart(new THREE.CylinderGeometry(1.05, 0.85, 2.8, 24), skinMat, [0, 2.1, 0], null, skinGroup);
+        createPart(new THREE.CylinderGeometry(1.06, 0.86, 2.8, 16), wireframeMat, [0, 2.1, 0], null, skinGroup);
+        // Tay trái & phải
+        createPart(new THREE.CylinderGeometry(0.28, 0.22, 2.6, 16), skinMat, [-1.45, 2.1, 0], [0, 0, 0.12], skinGroup);
+        createPart(new THREE.CylinderGeometry(0.28, 0.22, 2.6, 16), skinMat, [1.45, 2.1, 0], [0, 0, -0.12], skinGroup);
+        // Chân trái & phải
+        createPart(new THREE.CylinderGeometry(0.4, 0.28, 3.6, 16), skinMat, [-0.5, -1.3, 0], null, skinGroup);
+        createPart(new THREE.CylinderGeometry(0.4, 0.28, 3.6, 16), skinMat, [0.5, -1.3, 0], null, skinGroup);
+
+        // --- B. XÂY DỰNG HỆ XƯƠNG (SKELETON) ---
+        // Hộp sọ
+        createPart(new THREE.SphereGeometry(0.52, 20, 20), boneMat, [0, 4.35, 0], null, skeletonGroup, {
+            title: "Hộp sọ (Cranium)",
+            desc: "Cấu trúc xương bảo vệ não bộ khỏi các chấn thương vật lý, gồm 22 xương ghép lại với nhau.",
+            stats: "Mật độ xương: Tốt | Khớp sọ: Cố định"
+        });
+        // Cột sống (các đốt sống xếp chồng)
+        for (let i = 0; i < 14; i++) {
+            createPart(new THREE.CylinderGeometry(0.14, 0.14, 0.16, 12), boneMat, [0, 3.6 - i * 0.22, -0.25], null, skeletonGroup, {
+                title: "Cột sống (Vertebral Column)",
+                desc: "Trụ cột chính nâng đỡ cơ thể và bảo vệ tủy sống chạy bên trong.",
+                stats: "33 đốt sống | Độ cong sinh lý: Bình thường"
+            });
+        }
+        // Lồng ngực (Xương sườn)
+        for (let i = 0; i < 6; i++) {
+            const radius = 0.72 + Math.sin(i * 0.5) * 0.15;
+            createPart(new THREE.TorusGeometry(radius, 0.04, 8, 24, Math.PI * 1.6), boneMat, [0, 3.1 - i * 0.22, 0.05], [Math.PI / 2, 0, -Math.PI * 0.8], skeletonGroup, {
+                title: "Lồng ngực & Xương sườn (Rib Cage)",
+                desc: "Bảo vệ tim và phổi, đồng thời giãn nở linh hoạt hỗ trợ quá trình hô hấp.",
+                stats: "12 đôi xương sườn | Biên độ hô hấp: Ổn định"
+            });
+        }
+        // Xương chậu
+        createPart(new THREE.TorusGeometry(0.65, 0.12, 10, 20, Math.PI), boneMat, [0, 0.75, 0], [Math.PI / 2, 0, 0], skeletonGroup);
+        // Xương tay & chân
+        createPart(new THREE.CylinderGeometry(0.08, 0.07, 2.4, 10), boneMat, [-1.42, 2.1, 0], [0, 0, 0.12], skeletonGroup);
+        createPart(new THREE.CylinderGeometry(0.08, 0.07, 2.4, 10), boneMat, [1.42, 2.1, 0], [0, 0, -0.12], skeletonGroup);
+        createPart(new THREE.CylinderGeometry(0.12, 0.09, 3.4, 12), boneMat, [-0.5, -1.3, 0], null, skeletonGroup);
+        createPart(new THREE.CylinderGeometry(0.12, 0.09, 3.4, 12), boneMat, [0.5, -1.3, 0], null, skeletonGroup);
+
+        // --- C. XÂY DỰNG NỘI TẠNG (ORGANS) ---
+        // 1. Não bộ
+        const brainMat = new THREE.MeshPhongMaterial({ color: 0xf472b6, shininess: 40 });
+        createPart(new THREE.SphereGeometry(0.42, 20, 20), brainMat, [0, 4.38, 0.02], null, organsGroup, {
+            title: "Não bộ (Brain)",
+            desc: "Trung tâm điều khiển hệ thần kinh trung ương, xử lý cảm giác, tư duy, trí nhớ và vận động.",
+            stats: "Lưu lượng máu: 750 ml/phút | Hoạt động điện não: Alpha"
+        });
+
+        // 2. Trái Tim (Có hiệu ứng đập)
+        const heartMat = new THREE.MeshPhongMaterial({ color: 0xdc2626, emissive: 0x450a0a, shininess: 90 });
+        const heartMesh = createPart(new THREE.OctahedronGeometry(0.32, 2), heartMat, [0.18, 2.75, 0.22], [0, 0, -0.3], organsGroup, {
+            title: "Trái Tim (Heart)",
+            desc: "Bơm máu giàu oxy đi nuôi toàn bộ cơ thể qua hệ thống động mạch và nhận máu nghèo oxy về phổi.",
+            stats: "Nhịp tim: 75 BPM | Huyết áp: 120/80 mmHg"
+        });
+
+        // 3. Hai lá Phổi (Có hiệu ứng thở)
+        const lungMat = new THREE.MeshPhongMaterial({ color: 0xfb7185, transparent: true, opacity: 0.85 });
+        const leftLung = createPart(new THREE.SphereGeometry(0.42, 16, 20), lungMat, [0.48, 2.7, 0], [0, 0, -0.1], organsGroup, {
+            title: "Phổi Trái (Left Lung)",
+            desc: "Thực hiện trao đổi khí: hấp thụ Oxy từ không khí vào máu và thải khí Carbon Dioxide ra ngoài.",
+            stats: "SpO2: 99% | Nhịp thở: 16 lần/phút"
+        });
+        leftLung.scale.set(0.8, 1.5, 0.9);
+
+        const rightLung = createPart(new THREE.SphereGeometry(0.42, 16, 20), lungMat, [-0.48, 2.7, 0], [0, 0, 0.1], organsGroup, {
+            title: "Phổi Phải (Right Lung)",
+            desc: "Gồm 3 thùy phổi, dung tích lớn hơn phổi trái một chút để tối ưu hóa quá trình hô hấp.",
+            stats: "SpO2: 99% | Dung tích sống: 4.5 Lít"
+        });
+        rightLung.scale.set(0.85, 1.5, 0.9);
+
+        // 4. Gan
+        const liverMat = new THREE.MeshPhongMaterial({ color: 0x9a3412, shininess: 50 });
+        const liverMesh = createPart(new THREE.SphereGeometry(0.45, 16, 16), liverMat, [-0.32, 1.85, 0.2], [0, 0, 0.4], organsGroup, {
+            title: "Gan (Liver)",
+            desc: "Cơ quan nội tạng lớn nhất, đảm nhiệm hơn 500 chức năng chuyển hóa, giải độc máu và tiết dịch mật.",
+            stats: "Men gan: Bình thường | Chức năng lọc: 100%"
+        });
+        liverMesh.scale.set(1.3, 0.7, 0.8);
+
+        // 5. Dạ dày
+        const stomachMat = new THREE.MeshPhongMaterial({ color: 0xf59e0b, shininess: 40 });
+        const stomachMesh = createPart(new THREE.SphereGeometry(0.32, 16, 16), stomachMat, [0.32, 1.75, 0.18], [0, 0, -0.5], organsGroup, {
+            title: "Dạ dày (Stomach)",
+            desc: "Co bóp cơ học và tiết axit dịch vị (HCl) cùng enzyme pepsin để tiêu hóa thức ăn.",
+            stats: "Độ pH dịch vị: 2.0 | Nhu động: Tốt"
+        });
+        stomachMesh.scale.set(0.9, 1.3, 0.8);
+
+        // 6. Hệ Ruột
+        const intestineMat = new THREE.MeshPhongMaterial({ color: 0xfdba74, roughness: 0.6 });
+        createPart(new THREE.TorusKnotGeometry(0.35, 0.11, 64, 12, 2, 3), intestineMat, [0, 1.15, 0.15], [Math.PI/2, 0, 0], organsGroup, {
+            title: "Ruột non & Ruột già (Intestines)",
+            desc: "Hấp thụ phần lớn chất dinh dưỡng, vitamin và nước từ thức ăn vào hệ tuần hoàn.",
+            stats: "Chiều dài ruột non: ~6m | Hệ vi sinh: Cân bằng"
+        });
+
+        // --- D. XÂY DỰNG HỆ TUẦN HOÀN / MẠCH MÁU (VASCULAR) ---
+        function createVessel(points, isArtery) {
+            const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
+            const geo = new THREE.TubeGeometry(curve, 32, 0.035, 8, false);
+            const mat = isArtery ? arteryMat : veinMat;
+            createPart(geo, mat, [0, 0, 0], null, vascularGroup, {
+                title: isArtery ? "Hệ Động Mạch (Arteries)" : "Hệ Tĩnh Mạch (Veins)",
+                desc: isArtery 
+                    ? "Mạch máu dẫn máu giàu oxy (màu đỏ tươi) từ tim đi nuôi khắp các mô và tế bào."
+                    : "Mạch máu đưa máu nghèo oxy (màu xanh) từ các cơ quan trở về tim để tái tạo oxy.",
+                stats: "Vận tốc dòng chảy: 30 cm/s | Thành mạch: Đàn hồi tốt"
+            });
+        }
+
+        // Động mạch chủ & Tĩnh mạch chủ chạy dọc cơ thể
+        createVessel([[0.15, 2.8, 0.15], [0.1, 3.8, 0.05], [0.05, 4.3, 0.05]], true); // Lên não
+        createVessel([[-0.1, 2.8, 0.1], [-0.08, 3.8, 0], [-0.05, 4.3, 0]], false);
+        createVessel([[0.15, 2.7, 0.1], [0.08, 1.8, 0.05], [0.08, 0.8, 0.05], [0.45, -1.0, 0.05], [0.45, -2.8, 0.05]], true); // Xuống chân trái
+        createVessel([[0.08, 0.8, 0.05], [-0.45, -1.0, 0.05], [-0.45, -2.8, 0.05]], true); // Xuống chân phải
+        createVessel([[-0.08, 2.7, 0.05], [-0.08, 0.8, 0], [-0.52, -1.0, 0], [-0.52, -2.8, 0]], false); // Tĩnh mạch chân
+        createVessel([[0.15, 2.9, 0.1], [0.9, 2.9, 0.05], [1.45, 2.0, 0.05], [1.6, 1.0, 0.05]], true); // Tay trái
+        createVessel([[-0.1, 2.9, 0.1], [-0.9, 2.9, 0.05], [-1.45, 2.0, 0.05], [-1.6, 1.0, 0.05]], false); // Tay phải
+
+        // 4. TƯƠNG TÁC BẬT / TẮT LỚP GIẢI PHẪU
+        document.getElementById('toggle-skin').addEventListener('change', (e) => skinGroup.visible = e.target.checked);
+        document.getElementById('toggle-skeleton').addEventListener('change', (e) => skeletonGroup.visible = e.target.checked);
+        document.getElementById('toggle-vascular').addEventListener('change', (e) => vascularGroup.visible = e.target.checked);
+        document.getElementById('toggle-organs').addEventListener('change', (e) => organsGroup.visible = e.target.checked);
+
+        function resetCamera() {
+            camera.position.set(0, 2, 11);
+            controls.target.set(0, 1.5, 0);
+            controls.update();
+            document.getElementById('info-panel').style.display = 'none';
+        }
+
+        // 5. XỬ LÝ CLICK VÀO BỘ PHẬN CƠ THỂ (RAYCASTER)
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        let selectedMesh = null;
+
+        window.addEventListener('click', (event) => {
+            // Bỏ qua nếu click vào bảng điều khiển HUD
+            if (event.target.closest('.hud-panel')) return;
+
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            // Chỉ kiểm tra các vật thể đang hiển thị
+            const visibleClickables = clickableObjects.filter(obj => obj.parent.visible);
+            const intersects = raycaster.intersectObjects(visibleClickables);
+
+            if (intersects.length > 0) {
+                const hit = intersects[0].object;
+                const data = hit.userData;
+
+                // Hiển thị bảng thông tin y khoa
+                const infoPanel = document.getElementById('info-panel');
+                document.getElementById('info-title').innerText = data.title;
+                document.getElementById('info-desc').innerText = data.desc;
+                document.getElementById('info-stats').innerText = data.stats;
+                infoPanel.style.display = 'block';
+
+                // Hiệu ứng phát sáng nhẹ bộ phận được chọn
+                if (selectedMesh && selectedMesh.material.emissive) {
+                    selectedMesh.material.emissive.setHex(selectedMesh.userData.origEmissive || 0x000000);
+                }
+                selectedMesh = hit;
+                if (selectedMesh.material.emissive) {
+                    selectedMesh.userData.origEmissive = selectedMesh.material.emissive.getHex();
+                    selectedMesh.material.emissive.setHex(0x10b981);
+                }
+            }
+        });
+
+        // 6. VÒNG LẶP ANIMATION (NHỊP TIM ĐẬP & NHỊP THỞ)
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = clock.getElapsedTime();
+
+            // Hiệu ứng tim đập (75 nhịp/phút)
+            const heartBeat = 1 + Math.sin(time * 8) * 0.08 + Math.sin(time * 16) * 0.03;
+            heartMesh.scale.set(heartBeat, heartBeat, heartBeat);
+
+            // Hiệu ứng phổi giãn nở theo nhịp thở
+            const breath = 1 + Math.sin(time * 2.2) * 0.04;
+            leftLung.scale.set(0.8 * breath, 1.5, 0.9 * breath);
+            rightLung.scale.set(0.85 * breath, 1.5, 0.9 * breath);
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // Cập nhật kích thước khi thay đổi cửa sổ trình duyệt
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
